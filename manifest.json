@@ -1,0 +1,16 @@
+{
+  "id": "official.galaxy-xmas-tree",
+  "name": "星河圣诞树",
+  "description": "随音乐呼吸的 3D 粒子圣诞树",
+  "version": "1.0.0",
+  "author": "Sonrai",
+  "license": "MIT",
+  "sdk": "^1.0.0",
+  "engine": { "webgl": "webgl2" },
+  "capabilities": ["assets", "raf", "audio-analysis", "lyrics"],
+  "slots": ["stage"],
+  "media": "music",
+  "icon": "sparkle",
+  "entry": "entry.js",
+  "style": "style.css"
+}

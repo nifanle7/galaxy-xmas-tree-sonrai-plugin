@@ -1,0 +1,111 @@
+/* 星河圣诞树插件样式（official.galaxy-xmas-tree）。
+   从宿主 app.css 剥离，插件规范化后由 loader 自动注入。
+   一个场景色板：树定义色板，按钮/歌词在作用域内重映射 --accent 取同色。
+   宿主 token 只承担中性结构（文字/底色/触控尺寸）。 */
+
+.fls-style-official\.galaxy-xmas-tree {
+  --xmas-gold: #ffc65c;
+  --xmas-green: #49e6a3;
+  --xmas-ice: #e8f6ff;
+  /* 场景色板局部重映射：宿主 .pbtn/.lyric-line 写的是 var(--accent)，自动与树同色 */
+  --accent: var(--xmas-gold);
+  --accent-2: #ffda8c;
+  --on-accent: #2a1a05; /* 金色底上的前景：深色，避免白字在金色上看不清 */
+  --srp-xmas-glow: 0.3;
+  /* 整页一条连续的星河渐变：舞台/底栏/闲置区共用同一底色，杜绝任何分界线 */
+  background: linear-gradient(to bottom, #101d17 0%, #0c1510 42%, #080d0a 72%, #050807 100%) !important;
+}
+/* 舞台不再自带渐变/叠加层，整页连续底色自然贯穿到底部 */
+.fls-style-official\.galaxy-xmas-tree .fls-stage { position: relative; background: transparent; }
+.fls-style-official\.galaxy-xmas-tree .fls-stage-inner { position: relative; z-index: 1; }
+.fls-style-official\.galaxy-xmas-tree .fls-bottom { background: transparent; }
+.srp-xmas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.srp-xmas-stage { position: relative; min-width: 0; min-height: 0; overflow: hidden;
+  display: grid; place-items: center; background: transparent; }
+.srp-xmas-canvas, .srp-xmas-cover { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.srp-xmas-cover { pointer-events: none; }
+.srp-xmas-canvas { touch-action: none; cursor: grab; }
+.srp-xmas-canvas:active { cursor: grabbing; }
+.srp-xmas-info { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; pointer-events: none;
+  text-shadow: 0 2px 16px rgba(0,0,0,.6); }
+.srp-xmas-title { font-size: clamp(16px, 2.2vw, 24px); font-weight: 800; color: var(--text-1); }
+.srp-xmas-artist { margin-top: 2px; font-size: clamp(12px, 1.5vw, 15px); color: var(--accent-2); opacity: .85; }
+
+/* 歌词面板：更通透的毛玻璃，透出树与星光；靠 blur + 描边保证可读性 */
+.srp-xmas-lyrics { display: none; min-height: 0; overflow: hidden;
+  border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--bg-0) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  box-shadow: 0 8px 40px color-mix(in srgb, var(--bg-0) 45%, transparent);
+  backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2); }
+.srp-xmas[data-view='lyrics'] .srp-xmas-lyrics { display: block; }
+.srp-xmas-lyric-lines { height: 100%; min-height: 0; overflow-y: auto; padding: 12px 18px; scrollbar-width: none; -ms-overflow-style: none; }
+.srp-xmas-lyric-lines::-webkit-scrollbar { display: none; }
+.srp-xmas-lyric-line { margin: 9px 0; font-size: clamp(14px, 1.5vw, 18px); line-height: 1.5;
+  font-weight: 700; /* 字号/字重全程固定：高亮只变颜色与辉光，宽度不随滚动变化 */
+  color: var(--text-2); transition: color .3s, text-shadow .3s; }
+.srp-xmas-lyric-line.past { color: var(--text-3); opacity: .5; }
+.srp-xmas-lyric-line.cur { color: var(--accent-2); /* 字号/字重不变，避免高亮行变宽导致歌词区宽度抖动 */
+  text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent); }
+.srp-xmas-lyric-empty, .srp-xmas-lyric-plain { margin: 12px 0; color: var(--text-3); font-size: 14px; line-height: 1.6; }
+
+/* 极简工具条 */
+.srp-xmas-toolbar { position: absolute; top: 8px; right: 10px; z-index: 2; display: flex; gap: 6px; }
+.srp-xmas-btn { min-height: 34px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  color: var(--accent-2); font-size: 12px; font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-overlay));
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: all .2s; }
+.srp-xmas-btn:hover { color: #fff; background: color-mix(in srgb, var(--accent) 26%, var(--surface-overlay)); }
+.srp-xmas-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+/* 影院态闲置时工具条随宿主控件一起淡出，避免留下的孤零零按钮 */
+.fls.idle .srp-xmas-toolbar { opacity: 0; pointer-events: none; transition: opacity .6s ease; }
+.srp-xmas-toolbar { transition: opacity .3s ease; }
+
+/* 有歌词布局：桌面 树 + 右侧歌词列；移动/车机 上树 + 底部歌词条 */
+.srp-xmas[data-view='lyrics'] { grid-template-columns: minmax(0, 1fr) minmax(240px, 32%); grid-template-rows: minmax(0, 1fr); }
+.srp-xmas[data-view='lyrics'] .srp-xmas-stage { grid-column: 1; }
+.srp-xmas[data-view='lyrics'] .srp-xmas-lyrics { grid-column: 2; display: block; align-self: stretch; }
+
+/* 宿主按钮组融合：主播放键改金色渐变 + 图标深色，弱化键半透明玻璃 */
+.fls-style-official\.galaxy-xmas-tree .fbtn { color: var(--text-1); }
+.fls-style-official\.galaxy-xmas-tree .fbtn:hover { background: color-mix(in srgb, var(--accent) 14%, var(--bg-2)); }
+.fls-style-official\.galaxy-xmas-tree .fbtn.main {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: #2a1a05;
+  box-shadow: 0 0 calc(24px * var(--srp-xmas-glow)) color-mix(in srgb, var(--accent) 70%, transparent),
+              var(--shadow-deep);
+}
+.fls-style-official\.galaxy-xmas-tree .pbtn:hover { background: color-mix(in srgb, var(--accent) 14%, var(--bg-2)); }
+.fls-style-official\.galaxy-xmas-tree .pbtn.is-active { color: var(--accent-2);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg-1)); }
+.fls-style-official\.galaxy-xmas-tree .fls-tab.is-active { color: var(--on-accent); }
+
+/* 移动端 / 车机 / 减少动效降级：单行聚焦歌词 + 紧凑工具条 */
+.srp-xmas[data-tier='mobile'][data-view='lyrics'],
+.srp-xmas[data-tier='low'][data-view='lyrics'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.srp-xmas[data-tier='mobile'][data-view='lyrics'] .srp-xmas-stage,
+.srp-xmas[data-tier='low'][data-view='lyrics'] .srp-xmas-stage { grid-column: 1; grid-row: 1; }
+.srp-xmas[data-tier='mobile'][data-view='lyrics'] .srp-xmas-lyrics,
+.srp-xmas[data-tier='low'][data-view='lyrics'] .srp-xmas-lyrics {
+  grid-column: 1; grid-row: 2; max-height: 22vh;
+  /* 单行聚焦：只显示当前行附近（滚动容器仍保留，靠高度限制 + 居中） */
+  mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent);
+  -webkit-mask-image: linear-gradient(transparent, #000 38%, #000 62%, transparent);
+}
+.srp-xmas[data-tier='low'] .srp-xmas-info { bottom: 4px; }
+.srp-xmas[data-tier='low'] .srp-xmas-btn { min-height: 40px; padding: 0 14px; } /* 触控 ≥ --tap-min */
+@media (max-width: 640px) {
+  .srp-xmas-toolbar { top: 6px; right: 6px; }
+  .srp-xmas-btn { min-height: 40px; }
+  .srp-xmas[data-view='lyrics'] .srp-xmas-lyrics { max-height: 26vh; }
+}

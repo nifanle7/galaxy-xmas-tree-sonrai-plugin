@@ -1,0 +1,56 @@
+name: Validate & Release Plugin
+
+# 打 v* tag 时：校验 manifest → 打包 zip（根目录 manifest.json + entry.js）→ 发 GitHub Release。
+# 校验规则与 Sonrai 服务端一致（见 docs/PLUGIN-DEV-GUIDE.md §2）。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（如 1.0.0），留空则取 manifest.json'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate manifest
+        run: node scripts/validate.mjs
+
+      - name: Package zip (deterministic)
+        id: pkg
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./manifest.json').version")
+          ID=$(node -p "require('./manifest.json').id")
+          ZIP="${ID}-${VERSION}.zip"
+          # 确定性打包：相同内容得到相同 sha256，与官方索引一致
+          OUT=$(node scripts/package.mjs .)
+          SHA=$(sha256sum "$ZIP" | cut -d' ' -f1)
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+          echo "打包完成: $ZIP sha256=$SHA"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.pkg.outputs.version }}
+          name: v${{ steps.pkg.outputs.version }}
+          body: |
+            Plugin: ${{ steps.pkg.outputs.id }} v${{ steps.pkg.outputs.version }}
+            SHA256: `${{ steps.pkg.outputs.sha256 }}`
+            安装：Sonrai 设置 → 插件 → URL 拉取，填写下方 zip 地址；或下载后本地上传。
+          files: ${{ steps.pkg.outputs.zip }}

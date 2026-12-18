@@ -227,8 +227,9 @@ function buildGeom(count: number): Geom {
   return { tree, seed, galaxy, count }
 }
 
-// 跨 stage 重挂保留开场状态（切歌词页会 unmount/remount PluginStage）
-const introState = new Map<string, { startedAt: number }>()
+// 跨 stage 重挂保留开场状态（切歌词页会 unmount/remount PluginStage）。
+// 记录 contentKey：若重挂时发现曲目已变，则重新开场而非续上旧开场。
+const introState = new Map<string, { startedAt: number; contentKey: string }>()
 
 // ---------- controller ----------
 export const create: PluginFactory = (ctx) => new XmasTreeController(ctx)
@@ -261,6 +262,7 @@ class XmasTreeController implements PluginController {
   private visible = true
   private time = 0; private lastT = 0; private beat = 0
   private introStart = 0
+  private lastContentKey = ''
   private lyricIndex = -1; private lyricKey = ''
   private sparks: { x: number; y: number; vx: number; vy: number; life: number }[] = []
   private flakes: { x: number; y: number; r: number; s: number }[] = []
@@ -321,13 +323,24 @@ class XmasTreeController implements PluginController {
     this.buildParticles()
     this.initFlakes()
 
+    const state = ctx.getState()
+    this.lastContentKey = state.contentKey
     const st = introState.get(ctx.manifest.id)
     const now = performance.now()
-    if (st && now - st.startedAt < 45000) this.introStart = st.startedAt // 切歌词页快速重挂：续上开场
-    else { this.introStart = now; introState.set(ctx.manifest.id, { startedAt: now }) }
+    // 切歌词页快速重挂（同一曲目）续上开场；曲目变了则重新开场。
+    if (st && st.contentKey === state.contentKey && now - st.startedAt < 45000) {
+      this.introStart = st.startedAt
+    } else {
+      this.introStart = now
+      introState.set(ctx.manifest.id, { startedAt: now, contentKey: state.contentKey })
+    }
 
     this.offFns.push(ctx.raf((t) => this.frame(t)))
-    this.offFns.push(ctx.on('visibilitychange', (v) => { this.visible = v !== false }))
+    this.offFns.push(ctx.on('visibilitychange', (v) => {
+      this.visible = v !== false
+      // 回到前台时重置上一帧时间，避免 dt 突跳导致动画/粒子瞬移
+      if (this.visible) this.lastT = 0
+    }))
     this.offFns.push(ctx.subscribe(() => this.applyState()))
 
     this.applyState()
@@ -413,12 +426,19 @@ class XmasTreeController implements PluginController {
 
   private replay(): void {
     this.introStart = performance.now()
-    introState.set(this.ctx.manifest.id, { startedAt: this.introStart })
+    const key = this.ctx.getState().contentKey || this.lastContentKey
+    this.lastContentKey = key
+    introState.set(this.ctx.manifest.id, { startedAt: this.introStart, contentKey: key })
   }
 
   // ---------- 状态 ----------
   private applyState(): void {
     const s = this.ctx.getState()
+    // 切歌：重新开场（避免只有 tab/档位变化才响应而漏掉曲目切换）
+    if (s.contentKey && s.contentKey !== this.lastContentKey) {
+      this.lastContentKey = s.contentKey
+      this.replay()
+    }
     if (s.view !== this.view) { this.view = s.view; this.applyLayout() }
     // 档位随设备视口变化（如窗口缩放/旋转屏幕）才重算，不随布局压缩变化
     const tier = this.pickTier()
@@ -497,11 +517,27 @@ class XmasTreeController implements PluginController {
   }
 
   update(_ctx: PluginContext, changed: ReadonlySet<keyof PluginState | 'config'>): void {
+    if (changed.has('contentKey')) {
+      // 宿主回调里也兜底重开一次（replay 幂等：同一 contentKey 不会重复触发）
+      const key = this.ctx.getState().contentKey
+      if (key && key !== this.lastContentKey) {
+        this.lastContentKey = key
+        this.replay()
+      }
+    }
     if (changed.has('contentKey') || changed.has('title') || changed.has('artist')) this.renderInfo()
     if (changed.has('lyricsReady') || changed.has('positionSec') || changed.has('contentKey') || changed.has('view')) this.renderLyrics()
   }
 
-  onEvent(): void { /* 状态订阅已覆盖所需变化 */ }
+  onEvent(type: string, payload?: unknown): void {
+    if (type === 'trackchange' && payload) {
+      const key = String(payload)
+      if (key && key !== this.lastContentKey) {
+        this.lastContentKey = key
+        this.replay()
+      }
+    }
+  }
 
   resize(width: number, height: number, ctx: PluginContext): void {
     this.w = width; this.h = height
@@ -513,14 +549,16 @@ class XmasTreeController implements PluginController {
     // 档位由视口决定，不因宿主容器尺寸变化而重判（避免歌词布局抖动）
   }
 
-  /** 用 canvas 自身实际渲染尺寸同步后备缓冲：歌词布局下 stage 被 CSS 压缩，按 host 尺寸会横向拉伸。 */
+  /** 用 canvas 自身实际渲染尺寸同步后备缓冲：歌词布局下 stage 被 CSS 压缩，按 host 尺寸会横向拉伸。
+   *  加 ±2px 滞后（hysteresis）：忽略 1px 级的布局微抖（滚动条、歌词高亮行宽变化等），
+   *  避免每帧重建 WebGL 后备缓冲造成闪烁/卡顿。真尺寸变化（切歌词布局、旋转屏）仍会同步。 */
   private syncCanvasSize(): void {
     if (!this.canvas) return
     const w = this.canvas.clientWidth || this.canvas.parentElement?.clientWidth || this.w
     const h = this.canvas.clientHeight || this.canvas.parentElement?.clientHeight || this.h
     const cap = this.tier === 'desktop' ? 2 : 1.5
     const dpr = Math.min(cap, window.devicePixelRatio || 1)
-    if (w === this.w && h === this.h && dpr === this.dpr) return
+    if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && dpr === this.dpr) return
     this.w = w; this.h = h; this.dpr = dpr
     this.canvas.width = Math.max(1, Math.floor(w * dpr))
     this.canvas.height = Math.max(1, Math.floor(h * dpr))
@@ -560,7 +598,8 @@ class XmasTreeController implements PluginController {
     this.syncCanvasSize()
     this.motion = this.ctx.motion()
     const s = this.ctx.getState()
-    const dt = Math.min(0.05, (t - (this.lastT || t)) / 1000)
+    // 首帧 / 回前台：dt=0，不推进动画；正常帧限制在 8~40ms，避免偶发长帧造成跃动
+    const dt = this.lastT ? clamp((t - this.lastT) / 1000, 0, 0.04) : 0
     this.lastT = t
     const speed = this.motion === 'static' ? 0 : (s.playing ? s.rate || 1 : 0.12)
     this.time += dt * speed

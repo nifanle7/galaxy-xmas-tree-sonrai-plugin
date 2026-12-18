@@ -1,22 +1,36 @@
 #!/usr/bin/env node
 // 确定性打包插件 zip：相同内容 → 相同 sha256（供 Release 与官方索引校验）。
+// 输入：仓库根 manifest.json + dist/entry.js（npm run build 产物）+ style.css + 可选 assets/
+// 输出：扁平 zip（包根目录 = manifest.json + entry.js + style.css + assets/）
 // 用法：node scripts/package.mjs [输出目录]
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { makeZip } from './lib/deterministic-zip.mjs'
 
-const outDir = process.argv[2] || '.'
+const outDir = process.argv[2] || 'dist'
 fs.mkdirSync(outDir, { recursive: true })
-const m = JSON.parse(fs.readFileSync('manifest.json', 'utf8'))
-const files = []
-for (const f of fs.readdirSync('.')) {
-  if (f === 'manifest.json' || f === 'entry.js' || f === 'style.css') files.push({ name: f, data: fs.readFileSync(f) })
-  else if (f === 'assets' && fs.statSync(f).isDirectory()) {
-    for (const a of fs.readdirSync(f, { recursive: true })) {
-      const p = path.join(f, a)
-      if (fs.statSync(p).isFile()) files.push({ name: 'assets/' + a.split(path.sep).join('/'), data: fs.readFileSync(p) })
-    }
+const root = process.cwd()
+const m = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'))
+const entryName = m.entry || 'entry.js'
+const entrySrc = path.join(root, 'dist', entryName)
+if (!fs.existsSync(entrySrc)) {
+  console.error(`✗ 找不到编译产物 dist/${entryName}，请先运行 npm run build`)
+  process.exit(1)
+}
+const files = [
+  { name: 'manifest.json', data: fs.readFileSync(path.join(root, 'manifest.json')) },
+  { name: entryName, data: fs.readFileSync(entrySrc) },
+]
+const styleName = m.style || 'style.css'
+if (fs.existsSync(path.join(root, styleName))) {
+  files.push({ name: styleName, data: fs.readFileSync(path.join(root, styleName)) })
+}
+const assetsDir = path.join(root, 'assets')
+if (fs.existsSync(assetsDir) && fs.statSync(assetsDir).isDirectory()) {
+  for (const a of fs.readdirSync(assetsDir, { recursive: true })) {
+    const p = path.join(assetsDir, a)
+    if (fs.statSync(p).isFile()) files.push({ name: 'assets/' + a.split(path.sep).join('/'), data: fs.readFileSync(p) })
   }
 }
 const zip = makeZip(files)

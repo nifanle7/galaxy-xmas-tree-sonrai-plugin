@@ -40,10 +40,11 @@ req(typeof (m.icon || '') === 'string' && m.icon !== '', 'icon 必填（内置�
 // 包内资源检查（相对 manifest 所在目录）
 const dir = path.dirname(path.resolve(file))
 const entry = m.entry || 'entry.js'
-// 外部插件用 entry.js；内置插件源码用 entry.ts（编译后即 entry.js）。两者均可。
-const entryOK = fs.existsSync(path.join(dir, entry)) ||
-  (entry.endsWith('.js') && fs.existsSync(path.join(dir, entry.replace(/\.js$/, '.ts'))))
-req(entryOK, `缺少入口文件 ${entry}`)
+// 仓库形态：源码 src/entry.ts，编译产物 dist/entry.js；兼容已打包目录（根目录直接有 entry.js）。
+const entryOK = fs.existsSync(path.join(dir, 'dist', entry)) ||
+  fs.existsSync(path.join(dir, entry)) ||
+  fs.existsSync(path.join(dir, 'src', entry.replace(/\.js$/, '.ts')))
+req(entryOK, `缺少入口文件（dist/${entry} 或 src/entry.ts）`)
 if (m.style) req(fs.existsSync(path.join(dir, m.style)), `缺少样式文件 ${m.style}`)
 
 if (errs.length) {

@@ -40,7 +40,7 @@
   display: grid; place-items: center; background: transparent; }
 .srp-xmas-canvas, .srp-xmas-cover { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .srp-xmas-cover { pointer-events: none; }
-.srp-xmas-canvas { touch-action: none; cursor: grab; }
+.srp-xmas-canvas { touch-action: none; cursor: grab; background: #000; }
 .srp-xmas-canvas:active { cursor: grabbing; }
 .srp-xmas-info { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; pointer-events: none;
   text-shadow: 0 2px 16px rgba(0,0,0,.6); }
@@ -92,8 +92,10 @@
   position: absolute; top: 0; right: 20%; bottom: 0; width: min(34%, 400px);
   z-index: 3;
 }
-/* 有歌词时：树与歌词一起左移，使「树 + 歌词」作为一个整体落在屏幕视觉中心 */
-.srp-xmas[data-view='lyrics'] .srp-xmas-stage { transform: translateX(-18%); width: 108%; }
+/* 有歌词时：整棵树左移，使「树 + 歌词」作为一个整体落在屏幕视觉中心。
+   注意：只能用 transform 平移，绝不能改 width —— 改 width 会改变 canvas.clientWidth，
+   触发 syncCanvasSize 重新赋值 canvas.width（清空 WebGL 缓冲区），在车机浏览器上闪白屏。 */
+.srp-xmas[data-view='lyrics'] .srp-xmas-stage { transform: translateX(-18%); }
 
 /* 宿主按钮组融合：主播放键改金色渐变 + 图标深色，弱化键半透明玻璃 */
 .fls-style-official\.galaxy-xmas-tree .fbtn { color: var(--text-1); }

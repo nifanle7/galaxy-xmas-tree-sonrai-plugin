@@ -20,5 +20,3 @@ Sonrai 设置 → 插件 → 上传本仓库 Release 的 zip，或在官方索�
 ## 更新日志
 见 [CHANGELOG.md](CHANGELOG.md)。
 
-## 开发
-打 `v<version>` tag 触发 CI 校验 manifest、打包 zip、发布 Release（Release 正文取 CHANGELOG 对应版本）。

@@ -48,13 +48,37 @@ jobs:
           echo "id=$ID" >> "$GITHUB_OUTPUT"
           echo "打包完成: dist/$ZIP sha256=$SHA"
 
+      - name: Build release body (CHANGELOG)
+        id: notes
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./manifest.json').version")
+          # 从 CHANGELOG.md 提取对应版本的更新内容；没有则退回默认说明
+          if [ -f CHANGELOG.md ]; then
+            awk -v ver="v$VERSION" '
+              $0 ~ "^## " ver { found=1; next }
+              found && /^## / { exit }
+              found { print }
+            ' CHANGELOG.md > /tmp/notes.md
+          fi
+          {
+            echo "## 更新内容"
+            echo
+            if [ -s /tmp/notes.md ]; then cat /tmp/notes.md; else echo "- 维护更新"; fi
+            echo
+            echo "## 安装"
+            echo
+            echo "- Sonrai 设置 → 插件 → 官方索引一键安装"
+            echo "- 或下载下方 zip 通过「上传安装」"
+            echo
+            echo "SHA256: \`${{ steps.pkg.outputs.sha256 }}\`"
+          } > /tmp/release-body.md
+          echo "body=/tmp/release-body.md" >> "$GITHUB_OUTPUT"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.pkg.outputs.version }}
           name: v${{ steps.pkg.outputs.version }}
-          body: |
-            Plugin: ${{ steps.pkg.outputs.id }} v${{ steps.pkg.outputs.version }}
-            SHA256: `${{ steps.pkg.outputs.sha256 }}`
-            安装：Sonrai 设置 → 插件 → 官方索引一键安装，或 URL 拉取下方 zip 地址。
+          body_path: /tmp/release-body.md
           files: ${{ steps.pkg.outputs.zip }}

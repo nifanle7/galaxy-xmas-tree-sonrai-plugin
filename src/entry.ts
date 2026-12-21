@@ -602,7 +602,9 @@ class XmasTreeController implements PluginController {
   }
 
   private initGL(canvas: HTMLCanvasElement): void {
-    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: false })
+    // preserveDrawingBuffer: true —— 车机浏览器在视图切换/合成时可能丢弃绘图缓冲区，
+    // 保留缓冲区可避免丢帧瞬间露出白色（配合 canvas 纯黑背景兜底）。
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true })
     if (!gl) throw new Error('浏览器不支持 WebGL2')
     this.gl = gl
     const sh = (type: number, src: string) => {
@@ -867,12 +869,21 @@ class XmasTreeController implements PluginController {
   }
 
   resize(width: number, height: number, ctx: PluginContext): void {
-    this.w = width; this.h = height
     const cap = this.tier === 'desktop' ? 2 : 1.5
     const dpr = Math.min(cap, window.devicePixelRatio || 1)
+    // 关键：ResizeObserver 在视图切换时会回调，即使尺寸没变。给 canvas.width 赋任何值
+    // （哪怕与当前值相同）都会清空 WebGL 绘图缓冲区 → 车机浏览器闪白屏。
+    // 因此只在目标后备缓冲尺寸真正变化时才赋值，空转回调直接跳过。
+    const bw = Math.max(1, Math.floor(width * dpr))
+    const bh = Math.max(1, Math.floor(height * dpr))
+    if (this.canvas && this.canvas.width === bw && this.canvas.height === bh && dpr === this.dpr) {
+      this.w = width; this.h = height
+      return
+    }
+    this.w = width; this.h = height
     this.dpr = dpr
-    if (this.canvas) { this.canvas.width = Math.max(1, Math.floor(width * dpr)); this.canvas.height = Math.max(1, Math.floor(height * dpr)) }
-    if (this.cover) { this.cover.width = Math.max(1, Math.floor(width * dpr)); this.cover.height = Math.max(1, Math.floor(height * dpr)) }
+    if (this.canvas) { this.canvas.width = bw; this.canvas.height = bh }
+    if (this.cover) { this.cover.width = bw; this.cover.height = bh }
     // 档位由视口决定，不因宿主容器尺寸变化而重判（避免歌词布局抖动）
   }
 
@@ -886,9 +897,16 @@ class XmasTreeController implements PluginController {
     const cap = this.tier === 'desktop' ? 2 : 1.5
     const dpr = Math.min(cap, window.devicePixelRatio || 1)
     if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && dpr === this.dpr) return
+    const bw = Math.max(1, Math.floor(w * dpr))
+    const bh = Math.max(1, Math.floor(h * dpr))
+    // 后备缓冲尺寸没变就不赋值（赋值会清空 WebGL 缓冲区导致闪白）
+    if (this.canvas.width === bw && this.canvas.height === bh && dpr === this.dpr) {
+      this.w = w; this.h = h
+      return
+    }
     this.w = w; this.h = h; this.dpr = dpr
-    this.canvas.width = Math.max(1, Math.floor(w * dpr))
-    this.canvas.height = Math.max(1, Math.floor(h * dpr))
+    this.canvas.width = bw
+    this.canvas.height = bh
     if (this.cover) { this.cover.width = this.canvas.width; this.cover.height = this.canvas.height }
   }
 

@@ -17,7 +17,9 @@
 }
 /* 舞台不再自带渐变/叠加层，整页连续底色自然贯穿到底部 */
 .fls-style-official\.galaxy-xmas-tree .fls-stage { position: relative; background: transparent; padding: 0; }
-.fls-style-official\.galaxy-xmas-tree .fls-stage-inner { position: relative; z-index: 1; max-width: none; width: 100%; }
+/* 只让插件自己的舞台容器铺满（canvas 全宽）；专辑/队列等宿主 stage 仍用默认 max-width:1120px，
+   否则会通栏铺满、与其他播放器样式不一致。 */
+.fls-style-official\.galaxy-xmas-tree .fls-stage-inner.plugin-stage-host { position: relative; z-index: 1; max-width: none; width: 100%; }
 .fls-style-official\.galaxy-xmas-tree .fls-bottom { background: transparent; }
 /* 舞台底部柔和淡出到纯黑：播放栏自动隐藏后，歌手名下方到页面底部不再有硬分界 */
 .fls-style-official\.galaxy-xmas-tree .fls-stage::after {

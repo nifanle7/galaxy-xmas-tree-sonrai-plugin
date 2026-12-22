@@ -506,8 +506,6 @@ class XmasTreeController implements PluginController {
     this.motion = this.effectiveMotion()
     this.view = ctx.getState().view
     this.tier = this.pickTier()
-    // 宿主全局播放栏的心动模式按钮不在 .fls 作用域内，用根标记让其与插件色板一致
-    document.documentElement.classList.add('sonrai-xmas-active')
 
     const wrap = document.createElement('div')
     wrap.className = 'srp-xmas'
@@ -1150,7 +1148,6 @@ class XmasTreeController implements PluginController {
     }
     this.gl = null; this.program = null; this.vao = null; this.geom = null
     this.wrap?.remove()
-    document.documentElement.classList.remove('sonrai-xmas-active')
     this.canvas = null; this.cover = null; this.wrap = null; this.host = null
     this.lyricsPanel = null; this.lyricLines = null
     this.sparks = []; this.flakes = []

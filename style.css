@@ -111,14 +111,6 @@
 .fls-style-official\.galaxy-xmas-tree .pbtn.is-active { color: var(--accent-2);
   background: color-mix(in srgb, var(--accent) 18%, var(--bg-1)); }
 .fls-style-official\.galaxy-xmas-tree .fls-tab.is-active { color: var(--on-accent); }
-/* 心动模式按钮在宿主全局播放栏（.player-bar，不在 .fls 作用域内），
-   插件启用时通过根标记让它与圣诞树金色色板一致：金色底 + 深色字，避免白字看不清。 */
-html.sonrai-xmas-active .heartbeat-btn.is-active {
-  color: #2a1a05;
-  background: #ffc65c;
-  border-color: #ffc65c;
-  box-shadow: 0 0 0 3px rgba(255, 198, 92, .24);
-}
 
 /* 移动端 / 车机 / 减少动效降级：上下布局——树/信息居中在上，歌词浮层在下，不左移 */
 .srp-xmas[data-tier='mobile'][data-view='lyrics'] .srp-xmas-stage,

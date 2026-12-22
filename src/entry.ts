@@ -825,7 +825,10 @@ class XmasTreeController implements PluginController {
     const s = this.ctx.getState()
     if (this.view !== 'lyrics') { this.lyricsPanel.style.visibility = 'hidden'; return }
     this.lyricsPanel.style.visibility = 'visible'
-    const key = s.contentKey
+    // key 必须包含 lyricsReady：歌词是异步加载的，切歌后 ctx.lyrics() 一开始为 null，
+    // 加载完成时 contentKey 没变但 lyricsReady 从 false→true，若只按 contentKey 判断
+    // 会跳过重建，导致一直显示"此曲目暂无歌词"（其它内置样式无此问题）。
+    const key = s.contentKey + '|' + (s.lyricsReady ? 'r' : 'l')
     if (key !== this.lyricKey) {
       this.lyricKey = key
       this.lyricLines.replaceChildren()
@@ -833,10 +836,22 @@ class XmasTreeController implements PluginController {
       if (!ly) {
         const e = document.createElement('div'); e.className = 'srp-xmas-lyric-empty'; e.textContent = '此曲目暂无歌词'; this.lyricLines.append(e)
       } else if (!ly.synced) {
-        const e = document.createElement('div'); e.className = 'srp-xmas-lyric-plain'; e.textContent = ly.plain || '此曲目暂无歌词'; this.lyricLines.append(e)
+        const e = document.createElement('div'); e.className = 'srp-xmas-lyric-plain'
+        // 纯文本歌词同样可能残留 LRC 时间戳（服务端对负数时间戳不识别），按行清洗
+        const clean = (ly.plain || '此曲目暂无歌词')
+          .split('\n')
+          .map((line) => line.replace(/^(\s*\[[^\]]*\]\s*)+/, '').trim())
+          .filter(Boolean)
+          .join('\n')
+        e.textContent = clean || '此曲目暂无歌词'; e.style.whiteSpace = 'pre-line'
+        this.lyricLines.append(e)
       } else {
         ly.lines.forEach((l) => {
-          const e = document.createElement('div'); e.className = 'srp-xmas-lyric-line'; e.textContent = l.text || '·'; this.lyricLines!.append(e)
+          const e = document.createElement('div'); e.className = 'srp-xmas-lyric-line'
+          // 服务端 LRC 解析对负数时间戳（如 [-1:59.999]）不识别，行文本会残留时间戳前缀。
+          // 这里做防御性清洗：剥掉行首所有 [..:..] 时间戳，保证歌词文字整齐可读。
+          e.textContent = (l.text || '·').replace(/^(\s*\[[^\]]*\]\s*)+/, '') || '·'
+          this.lyricLines!.append(e)
         })
       }
     }

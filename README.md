@@ -15,7 +15,7 @@ Sonrai 播放样式插件：随音乐呼吸的 3D 粒子圣诞树。
 Sonrai 设置 → 插件 → 上传本仓库 Release 的 zip，或在官方索引中一键安装。
 
 ## 来源署名
-视觉与交互灵感来自开源项目 galaxy-christmas-tree（https://github.com/zwxll/galaxy-christmas-tree 作者抖音号 Vvxxx1223），针对其代码做了改造。
+视觉与交互灵感来自开源项目 galaxy-christmas-tree（[https://github.com/zwxll/galaxy-christmas-tree](https://github.com/zwxll/galaxy-christmas-tree)， 作者抖音号 Vvxxx1223），针对其代码做了改造。
 
 ## 更新日志
 见 [CHANGELOG.md](CHANGELOG.md)。

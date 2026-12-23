@@ -786,7 +786,11 @@ class XmasTreeController implements PluginController {
     if (!this.wrap) return
     this.wrap.dataset.view = this.view
     this.wrap.dataset.tier = this.tier
-    if (this.view === 'lyrics') this.renderLyrics()
+    if (this.view === 'lyrics') {
+      // 重新显示歌词面板时强制重定位当前行（容器刚显示高度才准确，否则高亮行可能停在顶部）
+      this.lyricIndex = -1
+      this.renderLyrics()
+    }
   }
 
   private rebuildForTier(): void {
@@ -863,7 +867,13 @@ class XmasTreeController implements PluginController {
       const cur = rows[idx] as HTMLElement | undefined
       if (cur) {
         const target = cur.offsetTop - this.lyricLines.clientHeight / 2 + cur.clientHeight / 2
-        this.lyricLines.scrollTo({ top: Math.max(0, target), behavior: this.motion === 'reduced' ? 'auto' : 'smooth' })
+        const lines = this.lyricLines
+        const top = Math.max(0, target)
+        // 延后一帧：面板刚从 display:none 切换时 clientHeight 尚未稳定，
+        // 且高亮行字号变大后 offsetTop 会重排；下一帧定位才能准确居中。
+        requestAnimationFrame(() => {
+          lines.scrollTo({ top, behavior: this.motion === 'reduced' ? 'auto' : 'smooth' })
+        })
       }
     }
   }

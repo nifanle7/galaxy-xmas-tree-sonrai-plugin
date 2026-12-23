@@ -67,10 +67,11 @@
 .srp-xmas-lyric-lines { height: 100%; min-height: 0; overflow-y: auto; padding: 12px 18px; scrollbar-width: none; -ms-overflow-style: none; }
 .srp-xmas-lyric-lines::-webkit-scrollbar { display: none; }
 .srp-xmas-lyric-line { margin: 9px 0; font-size: clamp(14px, 1.5vw, 18px); line-height: 1.5;
-  font-weight: 700; /* 字号/字重全程固定：高亮只变颜色与辉光，宽度不随滚动变化 */
-  color: var(--text-2); transition: color .3s, text-shadow .3s; }
+  font-weight: 700; color: var(--text-2);
+  transition: color .3s, text-shadow .3s, font-size .25s ease; }
 .srp-xmas-lyric-line.past { color: var(--text-3); opacity: .5; }
-.srp-xmas-lyric-line.cur { color: var(--accent-2); /* 字号/字重不变，避免高亮行变宽导致歌词区宽度抖动 */
+/* 高亮行对齐主库黑胶样式字号（clamp(21px,2.8vw,30px)），面板宽度固定不会抖动 */
+.srp-xmas-lyric-line.cur { color: var(--accent-2); font-size: clamp(21px, 2.8vw, 30px); font-weight: 800;
   text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 60%, transparent); }
 .srp-xmas-lyric-empty, .srp-xmas-lyric-plain { margin: 12px 0; color: var(--text-3); font-size: 14px; line-height: 1.6; }
 

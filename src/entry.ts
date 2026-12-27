@@ -485,6 +485,10 @@ class XmasTreeController implements PluginController {
   private offFns: (() => void)[] = []
   private ro: ResizeObserver | null = null
   private w = 0; private h = 0; private dpr = 1
+  /** 尺寸防抖：宿主闲置收起/恢复有 0.5s 高度过渡，逐帧同步会重建 WebGL 缓冲区与 FBO
+   *  （车机浏览器上引起闪烁/白屏）。过渡期间保留旧缓冲尺寸由 CSS 缩放显示，稳定后再同步一次。 */
+  private resizeTimer = 0
+  private resizeTarget: { w: number; h: number; dpr: number } | null = null
   private yaw = 0; private pitch = 0; private dist = 22
   private dragging = false; private lastX = 0; private lastY = 0
   private motion: MotionMode = 'full'
@@ -894,45 +898,53 @@ class XmasTreeController implements PluginController {
   }
 
   resize(width: number, height: number, ctx: PluginContext): void {
-    const cap = this.tier === 'desktop' ? 2 : 1.5
-    const dpr = Math.min(cap, window.devicePixelRatio || 1)
-    // 关键：ResizeObserver 在视图切换时会回调，即使尺寸没变。给 canvas.width 赋任何值
-    // （哪怕与当前值相同）都会清空 WebGL 绘图缓冲区 → 车机浏览器闪白屏。
-    // 因此只在目标后备缓冲尺寸真正变化时才赋值，空转回调直接跳过。
-    const bw = Math.max(1, Math.floor(width * dpr))
-    const bh = Math.max(1, Math.floor(height * dpr))
-    if (this.canvas && this.canvas.width === bw && this.canvas.height === bh && dpr === this.dpr) {
-      this.w = width; this.h = height
-      return
-    }
     this.w = width; this.h = height
-    this.dpr = dpr
-    if (this.canvas) { this.canvas.width = bw; this.canvas.height = bh }
-    if (this.cover) { this.cover.width = bw; this.cover.height = bh }
+    this.scheduleBufferSync(width, height)
     // 档位由视口决定，不因宿主容器尺寸变化而重判（避免歌词布局抖动）
   }
 
-  /** 用 canvas 自身实际渲染尺寸同步后备缓冲：歌词布局下 stage 被 CSS 压缩，按 host 尺寸会横向拉伸。
-   *  加 ±2px 滞后（hysteresis）：忽略 1px 级的布局微抖（滚动条、歌词高亮行宽变化等），
-   *  避免每帧重建 WebGL 后备缓冲造成闪烁/卡顿。真尺寸变化（切歌词布局、旋转屏）仍会同步。 */
+  /** 用 canvas 自身实际渲染尺寸同步后备缓冲（含 ±2px 滞后）。 */
   private syncCanvasSize(): void {
     if (!this.canvas) return
     const w = this.canvas.clientWidth || this.canvas.parentElement?.clientWidth || this.w
     const h = this.canvas.clientHeight || this.canvas.parentElement?.clientHeight || this.h
+    if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && this.resizeTarget === null) return
+    this.w = w; this.h = h
+    this.scheduleBufferSync(w, h)
+  }
+
+  /** 防抖同步 WebGL 后备缓冲尺寸。
+   *  - 给 canvas.width/height 赋任何值（哪怕同值）都会清空 WebGL 绘图缓冲区 → 车机闪白屏；
+   *  - 宿主 idleChrome 收起/恢复有 0.5s 高度过渡，逐帧同步会重建 ~120 次缓冲与 FBO；
+   *  - 过渡期间保持旧缓冲由 CSS 缩放显示，停止变化 120ms 后仅同步一次到精确尺寸。 */
+  private scheduleBufferSync(w: number, h: number): void {
+    if (!this.canvas) return
     const cap = this.tier === 'desktop' ? 2 : 1.5
     const dpr = Math.min(cap, window.devicePixelRatio || 1)
-    if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && dpr === this.dpr) return
     const bw = Math.max(1, Math.floor(w * dpr))
     const bh = Math.max(1, Math.floor(h * dpr))
-    // 后备缓冲尺寸没变就不赋值（赋值会清空 WebGL 缓冲区导致闪白）
     if (this.canvas.width === bw && this.canvas.height === bh && dpr === this.dpr) {
-      this.w = w; this.h = h
+      if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = 0 }
+      this.resizeTarget = null
+      this.dpr = dpr
       return
     }
-    this.w = w; this.h = h; this.dpr = dpr
-    this.canvas.width = bw
-    this.canvas.height = bh
-    if (this.cover) { this.cover.width = this.canvas.width; this.cover.height = this.canvas.height }
+    this.resizeTarget = { w, h, dpr }
+    if (this.resizeTimer) clearTimeout(this.resizeTimer)
+    this.resizeTimer = window.setTimeout(() => {
+      this.resizeTimer = 0
+      const t = this.resizeTarget
+      this.resizeTarget = null
+      if (!t || !this.canvas) return
+      const tw = Math.max(1, Math.floor(t.w * t.dpr))
+      const th = Math.max(1, Math.floor(t.h * t.dpr))
+      // 到期时再比对一次，避免空转赋值
+      if (this.canvas.width === tw && this.canvas.height === th && t.dpr === this.dpr) return
+      this.dpr = t.dpr
+      this.canvas.width = tw
+      this.canvas.height = th
+      if (this.cover) { this.cover.width = tw; this.cover.height = th }
+    }, 120) as unknown as number
   }
 
   // ---------- 交互 ----------
@@ -1146,6 +1158,8 @@ class XmasTreeController implements PluginController {
   destroy(): void {
     this.offFns.forEach((f) => f()); this.offFns = []
     this.ro?.disconnect(); this.ro = null
+    if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = 0 }
+    this.resizeTarget = null
     if (this.gl) {
       const gl = this.gl
       this.destroyFBO()

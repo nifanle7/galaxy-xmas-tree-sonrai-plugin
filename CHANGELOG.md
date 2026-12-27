@@ -1,5 +1,16 @@
 # 更新日志
 
+## v1.5.3（2026-12-27）
+
+### 新增
+- 声明 `manifest.idleChrome: { header: "collapse", bottom: 68 }`：闲置时顶栏完全收起、
+  底栏收缩到 68px 并淡出，舞台扩大；任意输入平滑恢复
+- `scripts/validate.mjs` 同步 `idleChrome` 字段校验（与服务端/模板一致）
+
+### 优化
+- canvas 后备缓冲尺寸同步增加 120ms 防抖：宿主 idleChrome 收起/恢复有 0.5s 高度过渡，
+  过渡期间由 CSS 缩放显示，稳定后仅同步一次，避免逐帧重建 WebGL 缓冲与 FBO 导致车机闪烁/白屏
+
 ## v1.5.2（2026-12-23）
 
 ### 优化

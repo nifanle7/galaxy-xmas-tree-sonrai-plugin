@@ -489,6 +489,7 @@ class XmasTreeController implements PluginController {
    *  （车机浏览器上引起闪烁/白屏）。过渡期间保留旧缓冲尺寸由 CSS 缩放显示，稳定后再同步一次。 */
   private resizeTimer = 0
   private resizeTarget: { w: number; h: number; dpr: number } | null = null
+  private sizeInitialized = false
   private yaw = 0; private pitch = 0; private dist = 22
   private dragging = false; private lastX = 0; private lastY = 0
   private motion: MotionMode = 'full'
@@ -563,7 +564,9 @@ class XmasTreeController implements PluginController {
     this.applyState()
     this.renderInfo()
     this.renderLyrics()
-    this.resize(container.clientWidth || 800, container.clientHeight || 600, ctx)
+    // 首帧由 syncCanvasSize() 以 canvas 实际显示尺寸初始化（mount 时布局尚未完成，clientWidth 可能为 0）
+    this.w = container.clientWidth || 800
+    this.h = container.clientHeight || 600
 
     this.ro = typeof ResizeObserver !== 'undefined'
       ? new ResizeObserver((es) => { const r = es[0]?.contentRect; if (r) this.resize(r.width, r.height, this.ctx) })
@@ -899,7 +902,8 @@ class XmasTreeController implements PluginController {
 
   resize(width: number, height: number, ctx: PluginContext): void {
     this.w = width; this.h = height
-    this.scheduleBufferSync(width, height)
+    // 首次挂载立即同步：canvas 默认是 300×150，若等防抖到期，首帧会渲染到小缓冲被拉伸成模糊大图
+    this.scheduleBufferSync(width, height, !this.sizeInitialized)
     // 档位由视口决定，不因宿主容器尺寸变化而重判（避免歌词布局抖动）
   }
 
@@ -908,16 +912,22 @@ class XmasTreeController implements PluginController {
     if (!this.canvas) return
     const w = this.canvas.clientWidth || this.canvas.parentElement?.clientWidth || this.w
     const h = this.canvas.clientHeight || this.canvas.parentElement?.clientHeight || this.h
+    // 首帧 DOM 布局完成后强制以实际显示尺寸初始化（mount 时 clientWidth 可能还是 0）
+    if (!this.sizeInitialized) {
+      this.w = w; this.h = h
+      this.scheduleBufferSync(w, h, true)
+      return
+    }
     if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && this.resizeTarget === null) return
     this.w = w; this.h = h
-    this.scheduleBufferSync(w, h)
+    this.scheduleBufferSync(w, h, !this.sizeInitialized)
   }
 
   /** 防抖同步 WebGL 后备缓冲尺寸。
    *  - 给 canvas.width/height 赋任何值（哪怕同值）都会清空 WebGL 绘图缓冲区 → 车机闪白屏；
    *  - 宿主 idleChrome 收起/恢复有 0.5s 高度过渡，逐帧同步会重建 ~120 次缓冲与 FBO；
    *  - 过渡期间保持旧缓冲由 CSS 缩放显示，停止变化 120ms 后仅同步一次到精确尺寸。 */
-  private scheduleBufferSync(w: number, h: number): void {
+  private scheduleBufferSync(w: number, h: number, immediate = false): void {
     if (!this.canvas) return
     const cap = this.tier === 'desktop' ? 2 : 1.5
     const dpr = Math.min(cap, window.devicePixelRatio || 1)
@@ -927,6 +937,17 @@ class XmasTreeController implements PluginController {
       if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = 0 }
       this.resizeTarget = null
       this.dpr = dpr
+      this.sizeInitialized = true
+      return
+    }
+    if (immediate) {
+      if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = 0 }
+      this.resizeTarget = null
+      this.dpr = dpr
+      this.canvas.width = bw
+      this.canvas.height = bh
+      if (this.cover) { this.cover.width = bw; this.cover.height = bh }
+      this.sizeInitialized = true
       return
     }
     this.resizeTarget = { w, h, dpr }

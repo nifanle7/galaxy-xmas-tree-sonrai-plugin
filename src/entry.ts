@@ -901,26 +901,25 @@ class XmasTreeController implements PluginController {
   }
 
   resize(width: number, height: number, ctx: PluginContext): void {
-    this.w = width; this.h = height
-    // 首次挂载立即同步：canvas 默认是 300×150，若等防抖到期，首帧会渲染到小缓冲被拉伸成模糊大图
-    this.scheduleBufferSync(width, height, !this.sizeInitialized)
+    // 以舞台实际尺寸为准（ResizeObserver 给的容器尺寸含 gap/padding，与舞台不一致）
+    const stage = this.canvas?.parentElement as HTMLElement | null
+    const w = stage?.clientWidth || width
+    const h = stage?.clientHeight || height
+    if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && this.resizeTarget === null) return
+    this.scheduleBufferSync(w, h, !this.sizeInitialized)
     // 档位由视口决定，不因宿主容器尺寸变化而重判（避免歌词布局抖动）
   }
 
-  /** 用 canvas 自身实际渲染尺寸同步后备缓冲（含 ±2px 滞后）。 */
+  /** 读取舞台实际显示尺寸并同步后备缓冲（含 ±2px 滞后）。 */
   private syncCanvasSize(): void {
     if (!this.canvas) return
-    const w = this.canvas.clientWidth || this.canvas.parentElement?.clientWidth || this.w
-    const h = this.canvas.clientHeight || this.canvas.parentElement?.clientHeight || this.h
-    // 首帧 DOM 布局完成后强制以实际显示尺寸初始化（mount 时 clientWidth 可能还是 0）
-    if (!this.sizeInitialized) {
-      this.w = w; this.h = h
-      this.scheduleBufferSync(w, h, true)
-      return
-    }
-    if (Math.abs(w - this.w) < 2 && Math.abs(h - this.h) < 2 && this.resizeTarget === null) return
-    this.w = w; this.h = h
-    this.scheduleBufferSync(w, h, !this.sizeInitialized)
+    // 仅负责首帧初始化；后续尺寸变化统一由 ResizeObserver → resize() 的防抖处理，
+    // 避免每帧与过渡动画较劲导致防抖定时器永不收敛。
+    if (this.sizeInitialized) return
+    const stage = this.canvas.parentElement as HTMLElement | null
+    const w = stage?.clientWidth || this.canvas.clientWidth || 800
+    const h = stage?.clientHeight || this.canvas.clientHeight || 600
+    this.scheduleBufferSync(w, h, true)
   }
 
   /** 防抖同步 WebGL 后备缓冲尺寸。
@@ -933,21 +932,33 @@ class XmasTreeController implements PluginController {
     const dpr = Math.min(cap, window.devicePixelRatio || 1)
     const bw = Math.max(1, Math.floor(w * dpr))
     const bh = Math.max(1, Math.floor(h * dpr))
+    // 实际写入缓冲时统一走 applyBufferSize，保证 CSS 显示尺寸与缓冲 1:1，杜绝拉伸变形
+    const applyBufferSize = (tw: number, th: number, tdpr: number) => {
+      this.dpr = tdpr
+      this.w = tw / tdpr
+      this.h = th / tdpr
+      this.canvas!.width = tw
+      this.canvas!.height = th
+      // canvas/cover 用内联 CSS 尺寸锁定为缓冲的显示尺寸，过渡期间不会被父容器拉伸
+      this.canvas!.style.width = `${this.w}px`
+      this.canvas!.style.height = `${this.h}px`
+      if (this.cover) {
+        this.cover.width = tw; this.cover.height = th
+        this.cover.style.width = `${this.w}px`
+        this.cover.style.height = `${this.h}px`
+      }
+      this.sizeInitialized = true
+    }
     if (this.canvas.width === bw && this.canvas.height === bh && dpr === this.dpr) {
       if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = 0 }
       this.resizeTarget = null
-      this.dpr = dpr
       this.sizeInitialized = true
       return
     }
     if (immediate) {
       if (this.resizeTimer) { clearTimeout(this.resizeTimer); this.resizeTimer = 0 }
       this.resizeTarget = null
-      this.dpr = dpr
-      this.canvas.width = bw
-      this.canvas.height = bh
-      if (this.cover) { this.cover.width = bw; this.cover.height = bh }
-      this.sizeInitialized = true
+      applyBufferSize(bw, bh, dpr)
       return
     }
     this.resizeTarget = { w, h, dpr }
@@ -961,10 +972,7 @@ class XmasTreeController implements PluginController {
       const th = Math.max(1, Math.floor(t.h * t.dpr))
       // 到期时再比对一次，避免空转赋值
       if (this.canvas.width === tw && this.canvas.height === th && t.dpr === this.dpr) return
-      this.dpr = t.dpr
-      this.canvas.width = tw
-      this.canvas.height = th
-      if (this.cover) { this.cover.width = tw; this.cover.height = th }
+      applyBufferSize(tw, th, t.dpr)
     }, 120) as unknown as number
   }
 

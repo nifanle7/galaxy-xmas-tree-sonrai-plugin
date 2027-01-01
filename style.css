@@ -11,6 +11,14 @@
   --accent: var(--xmas-gold);
   --accent-2: #ffda8c;
   --on-accent: #2a1a05; /* 金色底上的前景：深色，避免白字在金色上看不清 */
+  /* 中性 token 夜色化：纯黑夜空场景不随宿主主题漂移——
+     浅色主题（如 applemusic 的白底白按钮）下宿主 chrome 引用这些 token 也落进夜色。 */
+  --bg-0: #000;
+  --bg-1: #14100a;
+  --bg-2: #1f1a10;
+  --text-1: #fff6e0;
+  --text-2: #d8c9a8;
+  --text-3: #9a8f78;
   --srp-xmas-glow: 0.3;
   /* 参考图观感：纯黑夜空。舞台/底栏/闲置区共用同一底色，杜绝任何分界线 */
   background: #000 !important;
@@ -103,17 +111,25 @@
 
 /* 宿主按钮组融合：主播放键改金色渐变 + 图标深色，弱化键半透明玻璃 */
 .fls-style-official\.galaxy-xmas-tree .fbtn { color: var(--text-1); }
-.fls-style-official\.galaxy-xmas-tree .fbtn:hover { background: color-mix(in srgb, var(--accent) 14%, var(--bg-2)); }
+/* 夜空场景下的播控：白玻璃透明度阶梯（不依赖宿主主题 token），描边让按钮边界在黑底上可辨 */
+.fls-style-official\.galaxy-xmas-tree .fbtn:hover { background: rgba(255, 246, 224, 0.1); }
+.fls-style-official\.galaxy-xmas-tree .fbtn:not(.main) { background: rgba(255, 246, 224, 0.06); border: 1px solid rgba(255, 246, 224, 0.14); }
 .fls-style-official\.galaxy-xmas-tree .fbtn.main {
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   color: #2a1a05;
   box-shadow: 0 0 calc(24px * var(--srp-xmas-glow)) color-mix(in srgb, var(--accent) 70%, transparent),
               var(--shadow-deep);
 }
-.fls-style-official\.galaxy-xmas-tree .pbtn:hover { background: color-mix(in srgb, var(--accent) 14%, var(--bg-2)); }
+.fls-style-official\.galaxy-xmas-tree .pbtn:hover { background: rgba(255, 246, 224, 0.1); }
 .fls-style-official\.galaxy-xmas-tree .pbtn.is-active { color: var(--accent-2);
   background: color-mix(in srgb, var(--accent) 18%, var(--bg-1)); }
-.fls-style-official\.galaxy-xmas-tree .fls-tab.is-active { color: var(--on-accent); }
+/* scrubber 与音量走树的金色；tab 激活金底夜字（黑底上可读） */
+.fls-style-official\.galaxy-xmas-tree .seek .rail { background: rgba(255, 246, 224, 0.18); }
+.fls-style-official\.galaxy-xmas-tree .seek .fill,
+.fls-style-official\.galaxy-xmas-tree .seek .knob { background: var(--accent); }
+.fls-style-official\.galaxy-xmas-tree .volume-wrap input[type=range] { accent-color: var(--accent); }
+.fls-style-official\.galaxy-xmas-tree .fls-tab { background: rgba(255, 246, 224, 0.06); border-color: rgba(255, 246, 224, 0.14); }
+.fls-style-official\.galaxy-xmas-tree .fls-tab.is-active { background: color-mix(in srgb, var(--accent) 24%, rgba(0, 0, 0, 0.4)); color: var(--on-accent); border-color: transparent; }
 
 /* 移动端 / 车机 / 减少动效降级：上下布局——树/信息居中在上，歌词浮层在下，不左移 */
 .srp-xmas[data-tier='mobile'][data-view='lyrics'] .srp-xmas-stage,
